@@ -14,9 +14,15 @@ permissions:
   pages: write
   id-token: write
 
+# 同一时间只允许一个定时任务运行，避免慢任务堆积
+concurrency:
+  group: livetv-update
+  cancel-in-progress: false
+
 jobs:
   run_script:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
     - name: Checkout repository
@@ -63,6 +69,11 @@ jobs:
     - name: Run Python script
       env:
         LIVETV_PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+        # Actions 网络干净：本地配置的 full 模式太重，这里覆盖为 quick；
+        # 同时开启证书校验、关闭 GitHub 加速前缀（直连可达）。
+        LIVETV_SPEED_TEST_MODE: quick
+        LIVETV_SSL_VERIFY: "true"
+        LIVETV_OPEN_CDN: "false"
       run: python main.py
 
     - name: Build Pages site

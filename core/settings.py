@@ -111,7 +111,7 @@ http_proxy = ""             # 例如 "http://127.0.0.1:7890"
 # config/subscribe.txt、config/epg.txt 中自动加 "# " 注释。默认关闭以保持现状。
 # 提示：GitHub Actions 工作流提交前会还原这两个文件，因此该改动不会入库；
 #       需要持久保存请使用本地/服务器部署。
-open_auto_disable_source = True
+open_auto_disable_source = False
 
 # ---------- IP 类型过滤与偏好 ----------
 ipv_type = "all"            # 结果接口协议类型：ipv4 / ipv6 / all；all 表示不过滤（保持现状）
