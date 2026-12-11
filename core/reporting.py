@@ -13,7 +13,6 @@ import os
 import re
 import threading
 from datetime import datetime
-from logging.handlers import RotatingFileHandler
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 _SENSITIVE_QUERY_KEY = re.compile(
@@ -79,8 +78,20 @@ def normalize_message(value):
     return message
 
 
+class _DurableFileHandler(logging.FileHandler):
+    """每次写入后 flush + fsync，确保断电/崩溃前日志已真正落盘。"""
+
+    def emit(self, record):
+        super().emit(record)
+        try:
+            self.flush()
+            os.fsync(self.stream.fileno())
+        except (OSError, ValueError):
+            pass
+
+
 class _Sink:
-    """文本 + JSONL 双写 sink(RotatingFileHandler,线程安全)。"""
+    """文本 + JSONL 双写 sink(DurableFileHandler 覆盖写,线程安全)。"""
 
     def __init__(self, text_path, jsonl_path):
         for p in (text_path, jsonl_path):
@@ -89,16 +100,14 @@ class _Sink:
         self._text_logger = logging.getLogger(f"livetv.runtime.{id(self)}")
         self._text_logger.setLevel(logging.INFO)
         self._text_logger.propagate = False
-        handler = RotatingFileHandler(text_path, maxBytes=5 * 1024 * 1024,
-                                      backupCount=2, encoding="utf-8", delay=True)
+        handler = _DurableFileHandler(text_path, mode="w", encoding="utf-8", delay=True)
         handler.setFormatter(logging.Formatter("%(message)s"))
         self._text_logger.handlers.clear()
         self._text_logger.addHandler(handler)
         self._json_logger = logging.getLogger(f"livetv.runtime.json.{id(self)}")
         self._json_logger.setLevel(logging.INFO)
         self._json_logger.propagate = False
-        json_handler = RotatingFileHandler(jsonl_path, maxBytes=10 * 1024 * 1024,
-                                           backupCount=2, encoding="utf-8", delay=True)
+        json_handler = _DurableFileHandler(jsonl_path, mode="w", encoding="utf-8", delay=True)
         json_handler.setFormatter(logging.Formatter("%(message)s"))
         self._json_logger.handlers.clear()
         self._json_logger.addHandler(json_handler)

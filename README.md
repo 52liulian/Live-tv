@@ -41,6 +41,7 @@
 | **双栈输出**   | IPv4 / IPv6 按协议分目录输出，可按协议过滤与偏好排序                                          |
 | **多源聚合**   | 并发采集订阅源（兼容 M3U/TXT），支持 UA 指定、CDN 加速与代理，失效源自动识别并可注释回写      |
 | **测速筛选**   | aiohttp 并发测速，取延迟、速率、分辨率、帧率，无效接口自动剔除，广告/无信号循环源按关键词过滤 |
+| **质量增强**   | master 列表选最高带宽档，m3u8 RESOLUTION → ffprobe → ffmpeg 三级补分辨率；可选查 IP 归属地与运营商 |
 | **历史合并**   | 合并上一轮有效线路，防止某轮波动导致结果骤减；连续失效线路按指数退避临时冻结                  |
 | **频道模板**   | 由 `config/demo.txt` 决定输出哪些频道及分类，别名表自动归一化名称差异                       |
 | **EPG 节目单** | 多源合并（白名单/配置/订阅发现三级优先级），流式解析 + 双重去重；结果 m3u 的 `x-tvg-url` 指向合并后的 `epg.xml`   |
@@ -80,22 +81,26 @@ python main.py
 
 ### 功能开关（默认全部保持原有输出格式）
 
-| 配置项                   | 默认  | 说明                                                                                                                              |
-| ------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------- |
-| open_auto_disable_source | False | 抓取失败/空内容的订阅源与 EPG 地址自动加 `# ` 注释回写到 subscribe.txt、epg.txt                                                 |
-| http_proxy               | ""    | 订阅源与 EPG 抓取走的代理服务器地址（如 Clash 的 http://127.0.0.1:7890）；测速保持直连。注意不能填 gh-proxy.org 这类 URL 加速前缀 |
-| cdn_urls                 | []    | GitHub raw 加速前缀列表（如 https://gh-proxy.org/ ），直连失败时自动补位                                                          |
-| ssl_verify               | False | 证书校验开关；部分网络环境对部分域名有 SSL 干扰时可关掉                                                                           |
-| ipv_type                 | "all" | 结果接口协议过滤：ipv4 / ipv6 / all                                                                                               |
-| ipv_type_prefer          | []    | 协议偏好顺序，如 ["ipv6", "ipv4"]；留空沿用 ip_version_priority                                                                   |
-| open_update_time         | False | 在结果顶部或底部插入独立的"更新时间"分类（update_time_position: top/bottom）                                                      |
-| epg_header_mode          | "self" | 结果 m3u 首行 `x-tvg-url` 指向哪个 EPG：self 用本项目合并后的 `<pages_base_url>/epg.xml`，source 用 config/epg.txt 的原始地址 |
-| pages_base_url           | 本站地址 | 站点根地址，Actions 中由 PAGES_BASE_URL 自动注入；留空时回落到原始 EPG 地址 |
-| open_line_note           | False | 地址末尾是否输出 `$LIVE•IPV4『线路N』` 备注（默认关闭，输出纯地址）                                                            |
-| open_url_info            | False | 在地址末尾追加 来源/协议/分辨率 说明                                                                                              |
-| location / isp           | []    | 归属地/运营商白名单关键词筛选，如 ["北京"]、["电信"]                                                                              |
-| origin_type_prefer       | []    | 来源偏好顺序，如 ["whitelist", "subscribe"]                                                                                       |
-| location_isp_map         | {}    | 轻量归属地/运营商映射 {"host子串": {"location": "北京", "isp": "电信"}}                                                           |
+| 配置项                             | 默认     | 说明 |
+| ------------------------------- | ------ | ------------------------------------------------------------------------------------------ |
+| open_auto_disable_source        | False  | 抓取失败/空内容的订阅源与 EPG 地址自动加 `# ` 注释回写到 subscribe.txt、epg.txt |
+| http_proxy                      | ""     | 订阅源与 EPG 抓取走的代理服务器地址（如 Clash 的 http://127.0.0.1:7890）；测速保持直连。注意不能填 gh-proxy.org 这类 URL 加速前缀 |
+| open_cdn                        | True   | GitHub raw 加速总开关，关闭后忽略 cdn_urls 全部走直连（Actions 中自动关闭） |
+| cdn_urls                        | 三个前缀   | GitHub raw 加速前缀列表，直连失败时按顺序补位，默认 gh-proxy.com / ghfast.top / ghproxy.net；不改写结果里的播放地址 |
+| ssl_verify                      | False  | 证书校验开关；部分网络环境对部分域名有 SSL 干扰时可关掉（Actions 中自动开启） |
+| ipv_type                        | "all"  | 结果接口协议过滤：ipv4 / ipv6 / all |
+| ipv_type_prefer                 | []     | 协议偏好顺序，如 ["ipv6", "ipv4"]；留空沿用 ip_version_priority |
+| open_update_time                | True   | 在结果顶部或底部插入独立的"更新时间"分类（update_time_position: top/bottom，update_time_source 可指定地址） |
+| epg_header_mode                 | "self" | 结果 m3u 首行 `x-tvg-url` 指向哪个 EPG：self 用本项目合并后的 `<pages_base_url>/epg.xml`，source 用 config/epg.txt 的原始地址 |
+| pages_base_url                  | 本站地址   | 站点根地址，Actions 中由 PAGES_BASE_URL 自动注入；留空时回落到原始 EPG 地址 |
+| open_line_note                  | False  | 地址末尾是否输出 `$LIVE•IPV4『线路N』` 备注（默认关闭，输出纯地址） |
+| open_url_info                   | False  | 在地址末尾追加 来源/协议/分辨率 说明 |
+| open_probe_location             | False  | 测速时用 QQWry 离线库查线路 IP 归属地与运营商，写入结果字段 |
+| open_cache_quality_ip_checker   | True   | 缓存复用 IP 归属地查询结果，避免重复线路反复查库 |
+| open_ffmpeg_fallback_resolution | True   | m3u8 RESOLUTION 与 ffprobe 都取不到分辨率时，拉起 ffmpeg 兜底（较慢，full 模式建议开启） |
+| location / isp                  | []     | 归属地/运营商白名单关键词筛选，如 ["北京"]、["电信"] |
+| origin_type_prefer              | []     | 来源偏好顺序，如 ["whitelist", "subscribe"] |
+| location_isp_map                | {}     | 轻量归属地/运营商映射 {"host子串": {"location": "北京", "isp": "电信"}} |
 
 ### 环境变量覆盖
 
@@ -144,12 +149,9 @@ Live-tv/
 │   └── tools.py                # 通用工具:归一化、M3U/txt 解析、失效源回写
 ├── scripts
 │   └── publish_results.py      # Pages 结果页发布脚本,收拢结果 + 生成 index.html
-├── output                      # 运行产物目录,全目录 git 忽略,仅通过 Pages 发布
-│   ├── ipv4                    # IPv4 结果目录,result.txt / result.m3u
-│   ├── ipv6                    # IPv6 结果目录,result.txt / result.m3u
-│   ├── epg                     # EPG 结果目录,epg.xml / epg.gz
-│   ├── data                    # 缓存、冻结状态与 run_state,Actions 缓存跨运行复用
-│   └── log                     # 结构化运行日志,runtime.log / runtime.jsonl
+├── assets
+│   ├── logo.svg                # 项目图标,主题紫圆角方块
+│   └── hls.min.js              # Pages 结果页弹窗试播用的 hls.js
 ├── .github/workflows           # 定时自动更新 + Pages 发布工作流
 ├── LICENSE                     # AGPL-3.0
 └── README.md
@@ -173,11 +175,11 @@ Live-tv/
 
 ## 自动更新
 
-`.github/workflows/main.yml` 每 3 天一次（UTC 21:45，北京时间次日 05:45）触发，也可在 Actions 手动触发。工作流做的事：
+`.github/workflows/main.yml` 每 3 天一次（UTC 21:45，北京时间次日 05:45）触发，也可在 Actions 手动触发。并发组 `livetv-update` 保证同一时刻只有一个任务运行且不取消在途任务，单任务超时 60 分钟。工作流做的事：
 
 1. 恢复历史缓存（output/data/cache.gz 与 frozen.gz，按配置 hash 建缓存键），跨运行保留冻结与历史状态。
-2. 运行完整更新管线；提交前还原 config/ 下被程序改动的数据文件，配置改动不入库。
-3. 运行 scripts/publish_results.py 生成 Pages 结果页并部署到 GitHub Pages；结果文件本身不入仓库。
+2. 运行完整更新管线。Actions 环境用环境变量把测速覆盖为 quick、开启证书校验、关闭 CDN 加速前缀（直连可达）；提交前还原 config/ 下被程序改动的数据文件，配置改动不入库。
+3. 运行 scripts/publish_results.py 生成 Pages 结果页并部署到 GitHub Pages；结果文件本身不入仓库。缓存无论成败都会保存，供下次复用。
 
 ## IPv6 优势
 

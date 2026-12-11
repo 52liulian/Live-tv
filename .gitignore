@@ -48,10 +48,13 @@ pages-site/
 .idea/
 .workbuddy/
 .trae/
+.wrangler/
 
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 待实现功能相关文件
 utils/
 Exclusive/
 
